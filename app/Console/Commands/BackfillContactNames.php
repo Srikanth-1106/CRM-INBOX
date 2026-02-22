@@ -8,15 +8,17 @@ use Illuminate\Support\Facades\Http;
 
 class BackfillContactNames extends Command
 {
-    protected $signature   = 'contacts:backfill-names';
-    protected $description = 'Fetch names/avatars from mock server for contacts that still have their sender_id as name';
+    protected $signature   = 'contacts:backfill-names {--all : Force refresh all contacts}';
+    protected $description = 'Fetch names/avatars from mock server for contacts missing proper names';
 
     public function handle(): int
     {
-        // Fetch all contacts and filter in PHP — avoids MongoDB $expr complexity
-        $needsFix = Contact::all()->filter(
-            fn($c) => empty($c->name) || $c->name === $c->sender_id
-        );
+        $forceAll = $this->option('all');
+
+        $all = Contact::all();
+        $needsFix = $forceAll
+            ? $all
+            : $all->filter(fn($c) => empty($c->name) || $c->name === $c->sender_id);
 
         $total = $needsFix->count();
         if ($total === 0) {
@@ -31,14 +33,14 @@ class BackfillContactNames extends Command
         $fixed = 0;
         foreach ($needsFix as $contact) {
             try {
-                $response = Http::withHeaders([
+                $response = Http::withoutVerifying()->withHeaders([
                     'X-Api-Key' => config('services.mock_api_token'),
                 ])->timeout(8)->get(config('services.mock_server_url') . '/profile/' . $contact->sender_id);
 
                 if ($response->ok()) {
                     $profile = $response->json();
-                    $contact->name   = $profile['username'] ?? $profile['name'] ?? $contact->sender_id;
-                    $contact->avatar = $profile['profile_picture'] ?? $profile['avatar'] ?? $contact->avatar;
+                    $contact->name   = $profile['name'] ?? $profile['username'] ?? $contact->sender_id;
+                    $contact->avatar = $profile['profile_pic'] ?? $profile['avatar'] ?? $contact->avatar;
                     $contact->save();
                     $fixed++;
                 }

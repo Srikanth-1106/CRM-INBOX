@@ -95,7 +95,7 @@ class ConversationController extends Controller
 
         // Send to mock server
         try {
-            $response = Http::withHeaders([
+            $response = Http::withoutVerifying()->withHeaders([
                 'X-Api-Key' => config('services.mock_api_token'),
             ])->timeout(10)->post(config('services.mock_server_url') . '/send', [
                 'sender_id' => $senderId,

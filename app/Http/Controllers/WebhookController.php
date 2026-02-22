@@ -47,8 +47,8 @@ class WebhookController extends Controller
                         $profile = $this->fetchProfile($senderId);
                         $contact->channel = $channel;
                         $contact->tags    = $contact->tags ?? [];
-                        $contact->name    = $profile['username'] ?? $profile['name'] ?? $senderId;
-                        $contact->avatar  = $profile['profile_picture'] ?? $profile['avatar'] ?? null;
+                        $contact->name    = $profile['name'] ?? $profile['username'] ?? $senderId;
+                        $contact->avatar  = $profile['profile_pic'] ?? $profile['avatar'] ?? null;
                         $contact->save();
                     }
 
@@ -83,7 +83,7 @@ class WebhookController extends Controller
     private function fetchProfile(string $senderId): array
     {
         try {
-            $response = Http::withHeaders([
+            $response = Http::withoutVerifying()->withHeaders([
                 'X-Api-Key' => config('services.mock_api_token'),
             ])->timeout(5)->get(config('services.mock_server_url') . '/profile/' . $senderId);
 
