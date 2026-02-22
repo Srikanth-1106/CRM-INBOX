@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'mock_server_url'   => env('MOCK_SERVER_URL', 'https://mock-simulation.omts.in'),
+    'mock_api_token'    => env('MOCK_API_TOKEN'),
+    'webhook_secret'    => env('WEBHOOK_SECRET', 'secret123'),
+
 ];

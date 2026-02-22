@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CRM Inbox</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0f1117;
+    --surface:  #1a1d27;
+    --card:     #21253a;
+    --border:   #2e3354;
+    --accent:   #6c63ff;
+    --accent2:  #00c2ff;
+    --ig:       #e1306c;
+    --fb:       #1877f2;
+    --text:     #e8eaf6;
+    --muted:    #8892b0;
+    --success:  #43e97b;
+    --radius:   12px;
+    --side:     320px;
+  }
+
+  body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Header */
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; }
+  .logo { font-size: 20px; font-weight: 700; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: flex; align-items: center; gap: 8px; }
+  .logo svg { width: 28px; height: 28px; flex-shrink: 0; }
+  .search-wrap { flex: 1; max-width: 420px; position: relative; }
+  .search-wrap input { width: 100%; background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 8px 14px 8px 38px; font-size: 14px; outline: none; transition: border .2s; }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap .icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+  .header-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity:1 } 50% { opacity:.4 } }
+
+  /* Layout */
+  .app { display: flex; flex: 1; overflow: hidden; }
+
+  /* Sidebar */
+  .sidebar { width: var(--side); background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0; }
+  .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .sidebar-header h2 { font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .conv-count { background: var(--accent); color: #fff; border-radius: 20px; padding: 2px 8px; font-size: 11px; font-weight: 600; }
+  .conv-list { overflow-y: auto; flex: 1; }
+  .conv-list::-webkit-scrollbar { width: 4px; }
+  .conv-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .conv-item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; border-bottom: 1px solid var(--border); transition: background .15s; position: relative; }
+  .conv-item:hover { background: var(--card); }
+  .conv-item.active { background: linear-gradient(135deg, rgba(108,99,255,.15), rgba(0,194,255,.08)); border-left: 3px solid var(--accent); }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; flex-shrink: 0; overflow: hidden; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .conv-info { flex: 1; min-width: 0; }
+  .conv-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .conv-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conv-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .conv-bottom { display: flex; align-items: center; justify-content: space-between; }
+  .conv-preview { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+  .badge { background: var(--accent); color: #fff; border-radius: 20px; padding: 2px 7px; font-size: 10px; font-weight: 700; }
+  .channel-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; text-transform: uppercase; flex-shrink: 0; }
+  .channel-badge.instagram { background: rgba(225,48,108,.15); color: var(--ig); border: 1px solid rgba(225,48,108,.3); }
+  .channel-badge.facebook  { background: rgba(24,119,242,.15); color: var(--fb); border: 1px solid rgba(24,119,242,.3); }
+  .conv-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .tag { background: rgba(108,99,255,.15); color: var(--accent); border-radius: 4px; padding: 1px 6px; font-size: 10px; }
+
+  /* Main */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); gap: 16px; }
+  .empty-state svg { opacity: .3; }
+  .empty-state p { font-size: 16px; }
+
+  /* Chat Header */
+  .chat-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+  .chat-header .avatar { width: 40px; height: 40px; font-size: 14px; }
+  .chat-header-info { flex: 1; }
+  .chat-header-info h3 { font-size: 15px; font-weight: 600; }
+  .chat-header-info span { font-size: 12px; color: var(--muted); }
+  .tag-area { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tag-pill { background: rgba(108,99,255,.15); color: var(--accent); border-radius: 20px; padding: 3px 10px; font-size: 11px; font-weight: 500; display: flex; align-items: center; gap: 4px; }
+  .tag-pill button { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; padding: 0; line-height: 1; }
+  .add-tag-btn { background: none; border: 1px dashed var(--border); color: var(--muted); border-radius: 20px; padding: 3px 10px; font-size: 11px; cursor: pointer; transition: all .2s; }
+  .add-tag-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Messages */
+  .messages { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .messages::-webkit-scrollbar { width: 4px; }
+  .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  .msg { display: flex; flex-direction: column; max-width: 68%; }
+  .msg.inbound { align-self: flex-start; align-items: flex-start; }
+  .msg.outbound { align-self: flex-end; align-items: flex-end; }
+  .msg-bubble { padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.5; word-wrap: break-word; }
+  .msg.inbound  .msg-bubble { background: var(--card); border-bottom-left-radius: 4px; }
+  .msg.outbound .msg-bubble { background: linear-gradient(135deg, var(--accent), #8b5cf6); border-bottom-right-radius: 4px; }
+  .msg-time { font-size: 10px; color: var(--muted); margin-top: 4px; padding: 0 4px; }
+  .typing-indicator { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; padding: 8px 0; }
+  .typing-dots { display: flex; gap: 4px; }
+  .typing-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: typing .8s infinite; }
+  .typing-dots span:nth-child(2) { animation-delay: .2s; }
+  .typing-dots span:nth-child(3) { animation-delay: .4s; }
+  @keyframes typing { 0%,60%,100% { transform: translateY(0) } 30% { transform: translateY(-4px) } }
+
+  /* Reply */
+  .reply-area { background: var(--surface); border-top: 1px solid var(--border); padding: 16px 24px; display: flex; gap: 12px; align-items: flex-end; flex-shrink: 0; }
+  .reply-area textarea { flex: 1; background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 12px; padding: 12px 14px; font-size: 14px; font-family: inherit; resize: none; outline: none; min-height: 48px; max-height: 120px; transition: border .2s; line-height: 1.5; }
+  .reply-area textarea:focus { border-color: var(--accent); }
+  .reply-area textarea::placeholder { color: var(--muted); }
+  .send-btn { background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; border-radius: 12px; color: #fff; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .2s, transform .1s; flex-shrink: 0; }
+  .send-btn:hover { opacity: .9; }
+  .send-btn:active { transform: scale(.95); }
+  .send-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* Tag modal */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 999; backdrop-filter: blur(4px); }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; width: 340px; }
+  .modal h3 { margin-bottom: 16px; font-size: 16px; }
+  .modal input { width: 100%; background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 10px 12px; font-size: 14px; outline: none; margin-bottom: 16px; }
+  .modal input:focus { border-color: var(--accent); }
+  .modal-btns { display: flex; gap: 10px; justify-content: flex-end; }
+  .btn { padding: 8px 18px; border-radius: 8px; border: none; font-size: 13px; font-weight: 500; cursor: pointer; transition: opacity .2s; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+  .btn:hover { opacity: .85; }
+
+  /* Loading */
+  .spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg) } }
+
+  .no-convs { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="8" fill="url(#g1)"/><path d="M8 20l4-8 4 6 3-4 5 6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="g1" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop stop-color="#6c63ff"/><stop offset="1" stop-color="#00c2ff"/></linearGradient></defs></svg>
+    CRM Inbox
+  </div>
+  <div class="search-wrap">
+    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="searchInput" placeholder="Search conversations or contacts…" oninput="onSearch()" />
+  </div>
+  <div class="header-status">
+    <div class="dot"></div>
+    <span>Live</span>
+  </div>
+</header>
+
+<div class="app">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h2>Conversations</h2>
+      <span class="conv-count" id="convCount">0</span>
+    </div>
+    <div class="conv-list" id="convList">
+      <div class="no-convs"><div class="spinner"></div></div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main" id="mainArea">
+    <div class="empty-state">
+      <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <p>Select a conversation to start</p>
+    </div>
+  </div>
+</div>
+
+<!-- Tag Modal -->
+<div class="modal-overlay" id="tagModal" style="display:none">
+  <div class="modal">
+    <h3>Add Tag</h3>
+    <input type="text" id="tagInput" placeholder="e.g. VIP, Support, Lead…" maxlength="50" onkeydown="if(event.key==='Enter')saveTag()" />
+    <div class="modal-btns">
+      <button class="btn btn-secondary" onclick="closeTagModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveTag()">Add Tag</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '/api';
+let conversations = [];
+let activeConvId  = null;
+let activeContact = null;
+let pollTimer     = null;
+let searchQuery   = '';
+
+// ── Utils ──────────────────────────────────────────
+function timeAgo(iso) {
+  if (!iso) return '';
+  const d = new Date(iso), now = new Date();
+  const diff = Math.floor((now - d) / 1000);
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return Math.floor(diff/60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff/3600) + 'h ago';
+  return d.toLocaleDateString();
+}
+
+function formatTime(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+}
+
+function initials(name) {
+  if (!name) return '?';
+  return name.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2);
+}
+
+function channelClass(ch) {
+  return (ch||'').toLowerCase() === 'facebook' ? 'facebook' : 'instagram';
+}
+
+// ── Conversations ──────────────────────────────────
+async function loadConversations() {
+  try {
+    const q = searchQuery ? '?search=' + encodeURIComponent(searchQuery) : '';
+    const res = await fetch(API + '/conversations' + q);
+    conversations = await res.json();
+    renderConvList();
+  } catch(e) { console.error('loadConversations', e); }
+}
+
+function renderConvList() {
+  const el = document.getElementById('convList');
+  document.getElementById('convCount').textContent = conversations.length;
+
+  if (!conversations.length) {
+    el.innerHTML = '<div class="no-convs">No conversations found</div>';
+    return;
+  }
+
+  el.innerHTML = conversations.map(c => {
+    const contact = c.contact || {};
+    const name = contact.name || c.sender_id;
+    const tags = (contact.tags||[]).slice(0,2).map(t=>`<span class="tag">${t}</span>`).join('');
+    const ch = channelClass(c.channel);
+    const isActive = c.id === activeConvId;
+    return `
+    <div class="conv-item ${isActive?'active':''}" onclick="openConversation('${c.id}')" id="conv-${c.id}">
+      <div class="avatar">${contact.avatar ? `<img src="${contact.avatar}" alt="${name}">` : initials(name)}</div>
+      <div class="conv-info">
+        <div class="conv-top">
+          <span class="conv-name">${name}</span>
+          <span class="conv-time">${timeAgo(c.last_message_at)}</span>
+        </div>
+        <div class="conv-bottom">
+          <span class="conv-preview">${c.last_message||''}</span>
+          ${c.unread_count > 0 ? `<span class="badge">${c.unread_count}</span>` : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:4px;">
+          <span class="channel-badge ${ch}">${ch}</span>
+          ${tags}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function onSearch() {
+  searchQuery = document.getElementById('searchInput').value.trim();
+  loadConversations();
+}
+
+// ── Open Conversation ──────────────────────────────
+async function openConversation(id) {
+  activeConvId = id;
+  renderConvList();
+
+  const main = document.getElementById('mainArea');
+  main.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
+
+  try {
+    const res = await fetch(`${API}/conversations/${id}/messages`);
+    const data = await res.json();
+    activeContact = data.contact;
+
+    main.innerHTML = buildChatHTML(data);
+    renderMessages(data.messages);
+    scrollMessages();
+    setupReply(id, data.conversation.sender_id);
+
+    // Reset unread badge
+    const conv = conversations.find(c=>c.id===id);
+    if (conv) { conv.unread_count = 0; renderConvList(); }
+
+    // Start polling for new messages
+    clearInterval(pollTimer);
+    pollTimer = setInterval(() => refreshMessages(id), 5000);
+  } catch(e) { console.error('openConversation', e); }
+}
+
+function buildChatHTML(data) {
+  const contact = data.contact || {};
+  const conv = data.conversation;
+  const name = contact.name || conv.sender_id;
+  const ch = channelClass(conv.channel);
+  const tags = (contact.tags||[]).map(t=>`
+    <span class="tag-pill">${t}
+      <button onclick="removeTag('${conv.sender_id}','${t}')">×</button>
+    </span>`).join('');
+
+  return `
+  <div class="chat-header">
+    <div class="avatar">${contact.avatar ? `<img src="${contact.avatar}">`  : initials(name)}</div>
+    <div class="chat-header-info">
+      <h3>${name}</h3>
+      <span class="channel-badge ${ch}" style="display:inline-block;margin-top:2px">${ch}</span>
+    </div>
+    <div class="tag-area" id="tagArea">
+      ${tags}
+      <button class="add-tag-btn" onclick="openTagModal('${conv.sender_id}')">+ Tag</button>
+    </div>
+  </div>
+  <div class="messages" id="messagesList"></div>
+  <div class="reply-area">
+    <textarea id="replyInput" placeholder="Type a reply…" rows="1" oninput="autoResize(this)" onkeydown="handleReplyKey(event)"></textarea>
+    <button class="send-btn" id="sendBtn" onclick="sendReply()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+    </button>
+  </div>`;
+}
+
+function renderMessages(msgs) {
+  const el = document.getElementById('messagesList');
+  if (!el) return;
+  el.innerHTML = msgs.map(m => `
+    <div class="msg ${m.direction}">
+      <div class="msg-bubble">${escapeHtml(m.text)}</div>
+      <div class="msg-time">${formatTime(m.timestamp)}</div>
+    </div>`).join('');
+}
+
+async function refreshMessages(id) {
+  if (id !== activeConvId) return;
+  try {
+    const res = await fetch(`${API}/conversations/${id}/messages`);
+    const data = await res.json();
+    renderMessages(data.messages);
+    scrollMessages();
+    // Also refresh sidebar
+    await loadConversations();
+    renderConvList();
+  } catch(e) {}
+}
+
+function scrollMessages() {
+  const el = document.getElementById('messagesList');
+  if (el) el.scrollTop = el.scrollHeight;
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function handleReplyKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); }
+}
+
+function setupReply(id) { /* handled inline */ }
+
+async function sendReply() {
+  const input = document.getElementById('replyInput');
+  const btn   = document.getElementById('sendBtn');
+  const text  = input.value.trim();
+  if (!text || !activeConvId) return;
+
+  input.value = '';
+  input.style.height = 'auto';
+  btn.disabled = true;
+
+  // Optimistic UI
+  const msgList = document.getElementById('messagesList');
+  const tmpId = 'tmp-' + Date.now();
+  if (msgList) {
+    msgList.insertAdjacentHTML('beforeend', `
+      <div class="msg outbound" id="${tmpId}">
+        <div class="msg-bubble">${escapeHtml(text)}</div>
+        <div class="msg-time">Sending…</div>
+      </div>`);
+    scrollMessages();
+  }
+
+  try {
+    const res = await fetch(`${API}/conversations/${activeConvId}/reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ message: text }),
+    });
+    const msg = await res.json();
+
+    const tmp = document.getElementById(tmpId);
+    if (tmp) tmp.querySelector('.msg-time').textContent = formatTime(msg.timestamp);
+
+    // Show typing indicator then auto-response will come via poller
+    const typing = document.createElement('div');
+    typing.className = 'typing-indicator';
+    typing.id = 'typing';
+    typing.innerHTML = `<span>Auto-response incoming</span><div class="typing-dots"><span></span><span></span><span></span></div>`;
+    if (msgList) { msgList.appendChild(typing); scrollMessages(); }
+    setTimeout(() => { const t = document.getElementById('typing'); if(t) t.remove(); }, 6000);
+
+    loadConversations();
+  } catch(e) {
+    console.error('sendReply', e);
+    const tmp = document.getElementById(tmpId);
+    if (tmp) tmp.querySelector('.msg-time').textContent = '⚠ Failed';
+  }
+
+  btn.disabled = false;
+  input.focus();
+}
+
+// ── Tags ──────────────────────────────────────────
+let tagTargetSender = null;
+
+function openTagModal(senderId) {
+  tagTargetSender = senderId;
+  document.getElementById('tagInput').value = '';
+  document.getElementById('tagModal').style.display = 'flex';
+  setTimeout(() => document.getElementById('tagInput').focus(), 50);
+}
+
+function closeTagModal() {
+  document.getElementById('tagModal').style.display = 'none';
+}
+
+async function saveTag() {
+  const tag = document.getElementById('tagInput').value.trim();
+  if (!tag || !tagTargetSender) return;
+
+  const contact = activeContact || {};
+  const tags = [...(contact.tags||[]), tag];
+
+  try {
+    const res = await fetch(`${API}/contacts/${tagTargetSender}/tags`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ tags }),
+    });
+    const data = await res.json();
+    if (activeContact) activeContact.tags = data.tags;
+    closeTagModal();
+    if (activeConvId) openConversation(activeConvId);
+  } catch(e) { console.error('saveTag', e); }
+}
+
+async function removeTag(senderId, tag) {
+  const contact = activeContact || {};
+  const tags = (contact.tags||[]).filter(t => t !== tag);
+
+  try {
+    const res = await fetch(`${API}/contacts/${senderId}/tags`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ tags }),
+    });
+    const data = await res.json();
+    if (activeContact) activeContact.tags = data.tags;
+    if (activeConvId) openConversation(activeConvId);
+  } catch(e) { console.error('removeTag', e); }
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Bootstrap ──────────────────────────────────────
+loadConversations();
+setInterval(loadConversations, 10000); // Refresh sidebar every 10s
+</script>
+</body>
+</html>
