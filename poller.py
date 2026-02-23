@@ -102,6 +102,8 @@ class HTTPClient:
             WEBHOOK_HEADER: WEBHOOK_TOKEN
         }
         resp = requests.post(webhook_url, json=payload, headers=headers, timeout=10)
+        print(f"[DEBUG] Forwarding to {webhook_url}")
+        print(f"[DEBUG] Payload: {payload}")
         return resp.status_code
     
     def _build_webhook_url(self, target_url: str) -> str:

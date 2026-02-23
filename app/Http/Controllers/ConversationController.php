@@ -102,11 +102,13 @@ class ConversationController extends Controller
                 'message'   => $text,
             ]);
 
-            if (!$response->successful()) {
-                Log::warning('Mock server /send error: ' . $response->body());
+            if ($response->successful()) {
+                Log::info('[AUTOREPLY] /send OK for ' . $senderId . ' => ' . $response->body());
+            } else {
+                Log::warning('[AUTOREPLY] /send FAILED ' . $response->status() . ': ' . $response->body());
             }
         } catch (\Throwable $e) {
-            Log::error('Reply send error: ' . $e->getMessage());
+            Log::error('[AUTOREPLY] Reply send error: ' . $e->getMessage());
         }
 
         // Store outbound message locally

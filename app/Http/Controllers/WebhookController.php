@@ -13,6 +13,9 @@ class WebhookController extends Controller
 {
     public function receive(Request $request)
     {
+        // Absolute raw debug dump
+        file_put_contents(storage_path('logs/webhook_debug.log'), "[" . date('Y-m-d H:i:s') . "] " . $request->getContent() . "\n", FILE_APPEND);
+
         // Validate webhook secret
         $secret = $request->header('X-Webhook-Token');
         if ($secret !== config('services.webhook_secret')) {
@@ -20,6 +23,9 @@ class WebhookController extends Controller
         }
 
         $payload = $request->all();
+        // Log the full raw payload for debugging auto-replies
+        Log::info('[WEBHOOK] RAW: ' . json_encode($payload));
+        Log::info('[WEBHOOK] Received: ' . ($payload['object'] ?? '?') . ' entries=' . count($payload['entry'] ?? []));
 
         try {
             $object  = $payload['object'] ?? 'unknown';
@@ -31,9 +37,14 @@ class WebhookController extends Controller
                     $senderId = $messaging['sender']['id'] ?? null;
                     $text     = $messaging['message']['text'] ?? '';
                     $mid      = $messaging['message']['mid'] ?? null;
-                    $ts       = isset($messaging['timestamp'])
-                        ? \Carbon\Carbon::createFromTimestampMs($messaging['timestamp'])
+                    
+                    // The mock server provides 'time' at the entry level (13-digit ms)
+                    $timestampMs = $entry['time'] ?? $messaging['timestamp'] ?? null;
+                    $ts = $timestampMs 
+                        ? \Carbon\Carbon::createFromTimestamp((float)$timestampMs / 1000)
                         : now();
+
+                    Log::info('[WEBHOOK] Sender: ' . $senderId . ' | text: ' . substr($text, 0, 60));
 
                     if (!$senderId) continue;
 
@@ -61,15 +72,17 @@ class WebhookController extends Controller
                     $conversation->save();
 
                     // Store message
-                    Message::create([
+                    $message = Message::create([
                         'conversation_id' => (string) $conversation->_id,
                         'sender_id'       => $senderId,
                         'text'            => $text,
                         'direction'       => 'inbound',
                         'channel'         => $channel,
-                        'mid'             => $mid,
+                        'mid'             => $mid ?? 'auto_' . uniqid(),
                         'timestamp'       => $ts,
                     ]);
+                    
+                    Log::info('[WEBHOOK] Saved message ' . $message->_id . ' for ' . $senderId);
                 }
             }
 
