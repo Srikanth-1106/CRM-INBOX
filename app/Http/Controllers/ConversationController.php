@@ -104,11 +104,14 @@ class ConversationController extends Controller
 
             if ($response->successful()) {
                 Log::info('[AUTOREPLY] /send OK for ' . $senderId . ' => ' . $response->body());
+                error_log("\n[MOCK SERVER] Response for $senderId: " . $response->body());
             } else {
                 Log::warning('[AUTOREPLY] /send FAILED ' . $response->status() . ': ' . $response->body());
+                error_log("\n[ERR] Mock server returned " . $response->status() . " for $senderId");
             }
         } catch (\Throwable $e) {
             Log::error('[AUTOREPLY] Reply send error: ' . $e->getMessage());
+            error_log("\n[ERR] API connection error: " . $e->getMessage());
         }
 
         // Store outbound message locally

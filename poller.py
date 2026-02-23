@@ -101,9 +101,7 @@ class HTTPClient:
             "Content-Type": "application/json",
             WEBHOOK_HEADER: WEBHOOK_TOKEN
         }
-        resp = requests.post(webhook_url, json=payload, headers=headers, timeout=10)
-        print(f"[DEBUG] Forwarding to {webhook_url}")
-        print(f"[DEBUG] Payload: {payload}")
+        resp = requests.post(webhook_url, json=payload, headers=headers, timeout=30)
         return resp.status_code
     
     def _build_webhook_url(self, target_url: str) -> str:
@@ -233,26 +231,18 @@ def poll(token: str, target: str, interval: int) -> None:
     while True:
         try:
             messages = client.fetch_pending_messages()
-            
             if messages:
                 for payload in messages:
                     channel, sender_id, text = extract_message_info(payload)
                     
                     try:
                         status_code = client.forward_webhook(target, payload)
-                        
                         if status_code == 200:
-                            print(f"[✓] [{get_channel_display(channel)}] {sender_id}: \"{text}\"")
+                            print(f"[✓] [{get_channel_display(channel)}] {sender_id}: \"{text[:50]}\"")
                         else:
-                            print(f"[✗] [{get_channel_display(channel)}] {sender_id}: webhook returned {status_code}")
-                    
-                    except requests.exceptions.ConnectionError:
-                        print(f"[!] Cannot reach {target}. Is your Laravel app running?")
+                            print(f"[!] Webhook returned status: {status_code} for {sender_id}")
                     except Exception as e:
-                        if is_connection_error(e):
-                            print(f"[!] Cannot reach {target}. Is your Laravel app running?")
-                        else:
-                            print(f"[!] Error forwarding message: {e}")
+                        print(f"[!] Error forwarding message for {sender_id}: {e}")
         
         except requests.exceptions.ConnectionError:
             print(f"[!] Cannot reach mock server at {MOCK_SERVER}. Retrying...")
@@ -270,7 +260,7 @@ def main() -> None:
     Parses command-line arguments and starts the polling loop.
     """
     parser = argparse.ArgumentParser(
-        description="Webhook poller for intern evaluation",
+        description="Webhook poller with noise filtering",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:

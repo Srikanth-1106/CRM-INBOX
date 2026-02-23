@@ -13,84 +13,104 @@ class WebhookController extends Controller
 {
     public function receive(Request $request)
     {
-        // Absolute raw debug dump
-        file_put_contents(storage_path('logs/webhook_debug.log'), "[" . date('Y-m-d H:i:s') . "] " . $request->getContent() . "\n", FILE_APPEND);
-
         // Validate webhook secret
         $secret = $request->header('X-Webhook-Token');
-        if ($secret !== config('services.webhook_secret')) {
+        if ($secret !== env('WEBHOOK_SECRET', 'secret123')) {
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
-        $payload = $request->all();
-        // Log the full raw payload for debugging auto-replies
-        Log::info('[WEBHOOK] RAW: ' . json_encode($payload));
-        Log::info('[WEBHOOK] Received: ' . ($payload['object'] ?? '?') . ' entries=' . count($payload['entry'] ?? []));
+        $incoming = $request->all();
+        
+        // Handle both bulk (array of payloads) and single payload structure
+        $payloads = isset($incoming[0]) ? $incoming : [$incoming];
 
-        try {
-            $object  = $payload['object'] ?? 'unknown';
-            $channel = strtolower($object) === 'page' ? 'facebook' : strtolower($object);
+        foreach ($payloads as $payload) {
+            Log::info('[WEBHOOK] Processing payload: ' . ($payload['object'] ?? '?'));
+            
+            try {
+                foreach ($payload['entry'] ?? [] as $entry) {
+                    foreach ($entry['messaging'] ?? [] as $messaging) {
+                        $senderId = $messaging['sender']['id'] ?? null;
+                        $text     = $messaging['message']['text'] ?? '';
+                        $mid      = $messaging['message']['mid'] ?? null;
+                        
+                        Log::info("[WEBHOOK] Entry - Sender: $senderId | Mid: $mid | Text: " . substr($text, 0, 50));
 
-            $entries = $payload['entry'] ?? [];
-            foreach ($entries as $entry) {
-                foreach ($entry['messaging'] ?? [] as $messaging) {
-                    $senderId = $messaging['sender']['id'] ?? null;
-                    $text     = $messaging['message']['text'] ?? '';
-                    $mid      = $messaging['message']['mid'] ?? null;
-                    
-                    // The mock server provides 'time' at the entry level (13-digit ms)
-                    $timestampMs = $entry['time'] ?? $messaging['timestamp'] ?? null;
-                    $ts = $timestampMs 
-                        ? \Carbon\Carbon::createFromTimestamp((float)$timestampMs / 1000)
-                        : now();
+                        // The mock server provides 'time' at the entry level (13-digit ms)
+                        $timestampMs = $entry['time'] ?? $messaging['timestamp'] ?? null;
+                        $ts = $timestampMs 
+                            ? \Carbon\Carbon::createFromTimestamp((float)$timestampMs / 1000)
+                            : now();
 
-                    Log::info('[WEBHOOK] Sender: ' . $senderId . ' | text: ' . substr($text, 0, 60));
+                        if (!$senderId) {
+                            Log::warning('[WEBHOOK] Skipping entry: No sender ID');
+                            continue;
+                        }
 
-                    if (!$senderId) continue;
+                        // Check if message already exists
+                        if ($mid && Message::where('mid', $mid)->exists()) {
+                            continue;
+                        }
 
-                    // Upsert contact
-                    $contact = Contact::firstOrNew(['sender_id' => $senderId]);
-                    $needsProfile = !$contact->exists
-                        || empty($contact->name)
-                        || $contact->name === $senderId;
+                        // Upsert contact to ensure name matches mock server
+                        $contact = $this->upsertContact($senderId, $payload['object'] ?? 'instagram');
 
-                    if ($needsProfile) {
-                        $profile = $this->fetchProfile($senderId);
-                        $contact->channel = $channel;
-                        $contact->tags    = $contact->tags ?? [];
-                        $contact->name    = $profile['name'] ?? $profile['username'] ?? $senderId;
-                        $contact->avatar  = $profile['profile_pic'] ?? $profile['avatar'] ?? null;
-                        $contact->save();
+                        $conversation = Conversation::where('sender_id', $senderId)->first();
+                        if (!$conversation) {
+                            // Create new if missing
+                            $conversation = Conversation::create([
+                                'contact_id' => (string) $contact->_id,
+                                'sender_id'  => $senderId,
+                                'channel'    => $payload['object'] ?? 'instagram',
+                                'last_message' => $text,
+                                'last_message_at' => $ts,
+                                'unread_count' => 1,
+                            ]);
+                        } else {
+                            $conversation->last_message = $text;
+                            $conversation->last_message_at = $ts;
+                            $conversation->unread_count++;
+                            $conversation->save();
+                        }
+
+                        // Store message
+                        $message = Message::create([
+                            'conversation_id' => (string) $conversation->_id,
+                            'sender_id'       => $senderId,
+                            'text'            => $text,
+                            'direction'       => 'inbound',
+                            'channel'         => $payload['object'] ?? 'instagram',
+                            'mid'             => $mid ?? 'auto_' . uniqid(),
+                            'timestamp'       => $ts,
+                        ]);
+
+                        Log::info('[WEBHOOK] Saved message ' . $message->_id . ' for ' . $senderId);
                     }
-
-                    // Upsert conversation
-                    $conversation = Conversation::firstOrNew(['sender_id' => $senderId]);
-                    $conversation->channel         = $channel;
-                    $conversation->last_message    = $text;
-                    $conversation->last_message_at = $ts;
-                    $conversation->unread_count    = ($conversation->unread_count ?? 0) + 1;
-                    $conversation->save();
-
-                    // Store message
-                    $message = Message::create([
-                        'conversation_id' => (string) $conversation->_id,
-                        'sender_id'       => $senderId,
-                        'text'            => $text,
-                        'direction'       => 'inbound',
-                        'channel'         => $channel,
-                        'mid'             => $mid ?? 'auto_' . uniqid(),
-                        'timestamp'       => $ts,
-                    ]);
-                    
-                    Log::info('[WEBHOOK] Saved message ' . $message->_id . ' for ' . $senderId);
                 }
+            } catch (\Exception $e) {
+                Log::error('[WEBHOOK] Error: ' . $e->getMessage());
             }
-
-            return response()->json(['status' => 'ok']);
-        } catch (\Throwable $e) {
-            Log::error('Webhook error: ' . $e->getMessage());
-            return response()->json(['error' => 'Internal error'], 500);
         }
+
+        return response()->json(['success' => true]);
+    }
+
+    private function upsertContact(string $senderId, string $object): Contact
+    {
+        $channel = strtolower($object) === 'page' ? 'facebook' : strtolower($object);
+        
+        $contact = Contact::firstOrNew(['sender_id' => $senderId]);
+        
+        // Always try to fetch name if it's just the ID or missing
+        if (!$contact->exists || empty($contact->name) || $contact->name === $senderId) {
+            $profile = $this->fetchProfile($senderId);
+            $contact->channel = $channel;
+            $contact->name    = $profile['name'] ?? $profile['username'] ?? $senderId;
+            $contact->avatar  = $profile['profile_pic'] ?? $profile['avatar'] ?? null;
+            $contact->save();
+        }
+
+        return $contact;
     }
 
     private function fetchProfile(string $senderId): array
